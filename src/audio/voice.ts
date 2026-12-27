@@ -9,6 +9,8 @@ export interface Voice {
   source: AudioBufferSourceNode;
   gain: GainNode;
   startedAt: number; // currentTime del contesto
+  /** Fine del fade in: da qui il volume della voce è pieno, finché non viene fermata. */
+  fullAt: number;
   duration: number;
   loop: boolean;
   /** Inizio e durata della dissolvenza di uscita; null finché la voce non viene fermata. */
@@ -79,9 +81,10 @@ export function play(buffer: AudioBuffer, opts: PlayOptions = {}): Voice {
   const c = audioContext();
   const now = c.currentTime;
 
+  const fullAt = now + Math.max(START_RAMP, opts.fadeIn ?? 0);
   const gain = c.createGain();
   gain.gain.setValueAtTime(0, now);
-  gain.gain.linearRampToValueAtTime(1, now + Math.max(START_RAMP, opts.fadeIn ?? 0));
+  gain.gain.linearRampToValueAtTime(1, fullAt);
   gain.connect(opts.output ?? c.destination);
 
   const source = c.createBufferSource();
@@ -93,6 +96,7 @@ export function play(buffer: AudioBuffer, opts: PlayOptions = {}): Voice {
     source,
     gain,
     startedAt: now,
+    fullAt,
     duration: buffer.duration,
     loop: !!opts.loop,
     fadeStartedAt: null,
@@ -119,9 +123,14 @@ export function stop(voice: Voice, fade = STOP_RAMP) {
   const now = c.currentTime;
   const f = Math.max(STOP_RAMP, fade);
   if (voice.fadeStartedAt !== null && voice.fadeStartedAt + voice.fadeDuration <= now + f) return;
+  const steady = voice.fadeStartedAt === null && now >= voice.fullAt;
   voice.fadeStartedAt = now;
   voice.fadeDuration = f;
+  // Una rampa lineare parte dalla fine dell'evento precedente, non da adesso. Con una rampa in corso (fade in, o una
+  // dissolvenza da accorciare) cancelAndHold la chiude qui; a volume pieno invece l'ultimo evento è la fine del fade
+  // in, anche di minuti fa, e senza un punto fisso adesso il volume cadrebbe di colpo.
   voice.gain.gain.cancelAndHoldAtTime(now);
+  if (steady) voice.gain.gain.setValueAtTime(1, now);
   voice.gain.gain.linearRampToValueAtTime(0, now + f);
   voice.source.stop(now + f + 0.01);
 }
