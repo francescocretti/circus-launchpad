@@ -3,6 +3,7 @@
 // `snapshot()` a ogni frame e si iscrive a `subscribe()` per i cambi di fase (partenza, fine, stop).
 import { AudioBuffer, GainNode } from 'react-native-audio-api';
 import { dbToLinear } from './gain';
+import { outputNode } from './output';
 import { audioContext, onContextReset, play, reversed, stop, STOP_RAMP, Voice } from './voice';
 
 export type PadPhase = 'idle' | 'playing' | 'fading';
@@ -64,7 +65,7 @@ export class PadEngine {
       s.voice = null;
       s.padGain = c.createGain();
       s.padGain.gain.value = dbToLinear(s.settings.gainDb);
-      s.padGain.connect(c.destination);
+      s.padGain.connect(outputNode());
       this.emit(n);
     }
   }
@@ -74,7 +75,7 @@ export class PadEngine {
     if (!s) {
       const c = audioContext();
       const padGain = c.createGain();
-      padGain.connect(c.destination);
+      padGain.connect(outputNode());
       s = { forward: null, backward: null, settings: { ...DEFAULT_SETTINGS }, padGain, voice: null };
       this.slots.set(n, s);
     }

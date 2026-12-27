@@ -17,6 +17,8 @@ interface Props {
   output: AudioOutput;
   /** L'uscita è appena cambiata: si evidenzia per qualche secondo. */
   outputChanged: boolean;
+  /** Uscita in mono: si legge sempre nella barra. */
+  mono: boolean;
   onToggleHaptics: () => void;
   onEdit: () => void;
   onOpenSets: () => void;
@@ -33,9 +35,9 @@ interface Props {
   onStopAll: () => void;
 }
 
-export function TopBar({ editing, setName, activeCount, startup, haptics, output, outputChanged, onToggleHaptics, onEdit, onOpenSets, onOpenChecklist, onOpenSync, onOpenOutput, syncBusy, syncError, notice, onDone, onStopAll }: Props) {
+export function TopBar({ editing, setName, activeCount, startup, haptics, output, outputChanged, mono, onToggleHaptics, onEdit, onOpenSets, onOpenChecklist, onOpenSync, onOpenOutput, syncBusy, syncError, notice, onDone, onStopAll }: Props) {
   return (
-    <View style={styles.bar}>
+    <View style={[styles.bar, editing && styles.tight]}>
       {editing ? (
         <Text style={styles.editBadge}>EDIT</Text>
       ) : (
@@ -49,35 +51,38 @@ export function TopBar({ editing, setName, activeCount, startup, haptics, output
           <Text style={styles.brandLight}>LAUNCHPAD</Text>
         </View>
       )}
-      {editing ? (
-        <Pressable onPress={onOpenSets} style={[styles.set, styles.setButton]} accessibilityLabel="Manage sets">
-          <Text style={styles.muted}>SET</Text>
-          <Text style={[styles.setName, styles.shrink]} numberOfLines={1}>
-            {setName}
-          </Text>
-          <Text style={[styles.setName, { color: colors.edit }]}>▾</Text>
-        </Pressable>
-      ) : (
-        <View style={styles.set}>
-          <Text style={styles.muted}>SET</Text>
-          <Text style={[styles.setName, styles.shrink]} numberOfLines={1}>
-            {setName}
-          </Text>
-          {syncBusy && (
-            <View style={{ alignSelf: 'center' }}>
-              <SyncIcon busy size={11} />
+      <View style={[styles.flexible, editing && styles.tight]}>
+        <View style={styles.setSlot}>
+          {editing ? (
+            <Pressable onPress={onOpenSets} style={[styles.set, styles.setButton]} accessibilityLabel="Manage sets">
+              <Text style={styles.muted}>SET</Text>
+              <Text style={[styles.setName, styles.shrink]} numberOfLines={1}>
+                {setName}
+              </Text>
+              <Text style={[styles.setName, { color: colors.edit }]}>▾</Text>
+            </Pressable>
+          ) : (
+            <View style={styles.set}>
+              <Text style={styles.muted}>SET</Text>
+              <Text style={[styles.setName, styles.shrink]} numberOfLines={1}>
+                {setName}
+              </Text>
+              {syncBusy && (
+                <View style={{ alignSelf: 'center' }}>
+                  <SyncIcon busy size={11} />
+                </View>
+              )}
             </View>
           )}
         </View>
-      )}
-      <View style={{ flex: 1 }} />
-      {notice && <Text style={[styles.muted, { color: colors.edit }]}>{notice}</Text>}
-      {startup && (
-        <Text style={[styles.muted, { color: colors.edit }]}>
-          LOADING… {startup.done}/{startup.total}
-        </Text>
-      )}
-      <OutputIndicator output={output} changed={outputChanged} onPress={onOpenOutput} />
+        {notice && <Text style={[styles.muted, { color: colors.edit }]}>{notice}</Text>}
+        {startup && (
+          <Text style={[styles.muted, { color: colors.edit }]}>
+            LOADING… {startup.done}/{startup.total}
+          </Text>
+        )}
+        <OutputIndicator output={output} changed={outputChanged} mono={mono} onPress={onOpenOutput} />
+      </View>
       {editing ? (
         <>
           <Pressable onPress={onOpenChecklist} style={styles.outlineBtn}>
@@ -125,14 +130,14 @@ export const OUTPUT_COLOR: Record<OutputKind, string> = {
 };
 
 /** Uscita audio (spec §11): verde cablata, ambra altoparlante, blu Bluetooth; un cambio si evidenzia. */
-function OutputIndicator({ output, changed, onPress }: { output: AudioOutput; changed: boolean; onPress: () => void }) {
+function OutputIndicator({ output, changed, mono, onPress }: { output: AudioOutput; changed: boolean; mono: boolean; onPress: () => void }) {
   const color = OUTPUT_COLOR[output.kind];
   return (
     <Pressable
       onPress={onPress}
       style={[styles.output, changed && { backgroundColor: color }]}
       accessibilityRole="button"
-      accessibilityLabel={`Audio output: ${OUTPUT_LABEL[output.kind]}${output.name ? `, ${output.name}` : ''}`}
+      accessibilityLabel={`Audio output: ${OUTPUT_LABEL[output.kind]}${output.name ? `, ${output.name}` : ''}${mono ? ', mono' : ''}`}
     >
       <View style={[styles.outputDot, { backgroundColor: changed ? colors.ink : color }]} />
       <Text
@@ -141,6 +146,7 @@ function OutputIndicator({ output, changed, onPress }: { output: AudioOutput; ch
       >
         {changed ? `OUTPUT → ${OUTPUT_LABEL[output.kind]}` : OUTPUT_LABEL[output.kind]}
       </Text>
+      {mono && <Text style={[styles.mono, changed && { color: colors.ink, borderColor: colors.ink }]}>MONO</Text>}
     </Pressable>
   );
 }
@@ -212,9 +218,14 @@ const styles = StyleSheet.create({
     backgroundColor: colors.edit,
     color: colors.ink,
   },
-  // Se la barra non basta si accorciano solo nome del set e uscita: i pulsanti restano interi (DONE e STOP mai fuori
-  // schermo). Prima il nome del set, fino alla larghezza minima, poi l'uscita.
-  set: { flexDirection: 'row', alignItems: 'baseline', gap: 8, flexShrink: 100, minWidth: 110 },
+  // Nome del set, messaggi e uscita stanno in un gruppo che prende lo spazio lasciato dai pulsanti: se è poco si
+  // accorciano, o al limite si tagliano, ma DONE e STOP non finiscono mai fuori schermo. Prima cede il nome del set,
+  // che occupa quel che avanza sopra i 110 dp, poi l'uscita. Un solo elemento con flexShrink: con due, se entrambi
+  // arrivano al minimo, Yoga rinuncia ad accorciarli.
+  flexible: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 16, overflow: 'hidden' },
+  tight: { gap: 10 }, // in EDIT ci sono più pulsanti
+  setSlot: { flexGrow: 1, flexShrink: 0, flexBasis: 110, flexDirection: 'row' },
+  set: { flexDirection: 'row', alignItems: 'baseline', gap: 8, flexShrink: 1 },
   shrink: { flexShrink: 1 },
   setButton: { borderWidth: 1, borderColor: colors.edit, borderRadius: 4, paddingHorizontal: 10, paddingVertical: 3 },
   muted: { fontFamily: fonts.mono, fontSize: 11, letterSpacing: 0.9, color: colors.textMuted },
@@ -224,6 +235,8 @@ const styles = StyleSheet.create({
   doneBtn: { backgroundColor: colors.edit, borderColor: colors.edit },
   btnText: { fontFamily: fonts.monoBold, fontSize: 11, letterSpacing: 1.3, color: colors.text },
   output: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8, height: 24, borderRadius: 4, flexShrink: 1 },
+  // Non si accorcia mai: se manca spazio cede il nome dell'uscita.
+  mono: { fontFamily: fonts.monoBold, fontSize: 9, letterSpacing: 0.8, color: colors.text, borderWidth: 1, borderColor: colors.textMuted, borderRadius: 3, paddingHorizontal: 4 },
   outputDot: { width: 7, height: 7, borderRadius: 4 },
   stop: {
     height: 24,

@@ -4,8 +4,9 @@
 //   documenti/state.json                ultimo set usato e impostazioni dell'app
 //   documenti/sync.json                 stato della sync su Drive (spec §10.2)
 import { Directory, File, FileMode, Paths } from 'expo-file-system';
-import { emptyPad, PAD_COUNT, PadConfig } from './pads';
-import { extractEntry, readZipIndex, writeZip, ZipSink, ZipSource } from './zip';
+import { decodedMB, emptyPad, PAD_COUNT, PadConfig } from './pads';
+import { fillPads, importedName, readSetFile, SAMPLE_ID } from './setFile';
+import { extractEntry, writeZip, ZipSink, ZipSource } from './zip';
 
 export interface PadSet {
   schemaVersion: 1;
@@ -18,7 +19,11 @@ export interface PadSet {
 export interface AppState {
   lastSetId: string;
   haptics: boolean;
+  /** Uscita in mono (spec §11): riguarda il telefono e il palco, quindi non sta nel set e non si sincronizza. */
+  mono: boolean;
 }
+
+export const newAppState = (lastSetId: string): AppState => ({ lastSetId, haptics: true, mono: false });
 
 const samplesDir = () => new Directory(Paths.document, 'samples');
 const setsDir = () => new Directory(Paths.document, 'sets');
@@ -71,8 +76,6 @@ export const sampleUri = (id: string) => new File(samplesDir(), id).uri;
 export const sampleExists = (id: string) => new File(samplesDir(), id).exists;
 export const sampleFile = (id: string) => new File(samplesDir(), id);
 
-const SAMPLE_ID = /^[0-9a-f]{64}\.[a-z0-9]{1,5}$/;
-
 /** Id dei sample presenti sul telefono. */
 export function listLocalSamples(): string[] {
   const dir = samplesDir();
@@ -123,7 +126,8 @@ export function saveSyncState(state: SyncStateFile) {
 }
 
 export function loadAppState(): AppState | null {
-  return readJson<AppState>(stateFile());
+  const saved = readJson<Partial<AppState> & { lastSetId: string }>(stateFile());
+  return saved && { ...newAppState(saved.lastSetId), ...saved };
 }
 
 export function saveAppState(state: AppState) {
@@ -133,9 +137,7 @@ export function saveAppState(state: AppState) {
 export function loadSet(id: string): PadSet | null {
   const set = readJson<PadSet>(new File(setsDir(), `${id}.json`));
   if (!set || set.schemaVersion !== 1) return null;
-  // Uno slot mancante o in più (file modificato a mano, versioni future) non deve rompere la griglia.
-  const pads = Array.from({ length: PAD_COUNT }, (_, i) => ({ ...emptyPad(i + 1), ...set.pads[i], slot: i + 1 }));
-  return { ...set, pads };
+  return { ...set, pads: fillPads(set.pads) };
 }
 
 export function saveSet(set: PadSet) {
@@ -223,6 +225,40 @@ export function exportSet(set: PadSet): string {
   return out.uri;
 }
 
+export interface SetPreview {
+  name: string;
+  /** Nome che avrà il set importato: diverso da `name` se è già usato. */
+  importedAs: string;
+  /** Pad con un sample. */
+  pads: number;
+  /** Memoria dei sample decodificati, come nella finestra SET. */
+  mb: number;
+}
+
+const freeName = (name: string) => importedName(name, listSets().map((x) => x.name));
+
+/** Legge un file .circus senza importare niente. Lancia un errore da mostrare all'utente se non è un set. */
+export function previewSet(uri: string): SetPreview {
+  const src = fileSource(new File(uri));
+  try {
+    const { set } = readSetFile(src);
+    return {
+      name: set.name,
+      importedAs: freeName(set.name),
+      pads: set.pads.filter((p) => p.sample).length,
+      mb: decodedMB(set.pads),
+    };
+  } finally {
+    src.close();
+  }
+}
+
+/** Cancella la copia temporanea di un file aperto da un'altra app. */
+export function discardIncoming(uri: string) {
+  const f = new File(uri);
+  if (f.exists) f.delete();
+}
+
 /**
  * Importa un file .circus come **nuovo** set (non sovrascrive mai): copia i sample che mancano e restituisce il
  * set già salvato. Se il nome è già usato aggiunge "(IMPORTED)".
@@ -230,20 +266,7 @@ export function exportSet(set: PadSet): string {
 export function importSet(uri: string): PadSet {
   const src = fileSource(new File(uri));
   try {
-    const index = readZipIndex(src);
-    const setEntry = index.find((e) => e.name === 'set.json');
-    if (!setEntry) throw new Error('set.json missing: not a .circus file');
-    const tmpJson = new File(Paths.cache, 'import-set.json');
-    const jsonSink = fileSink(tmpJson);
-    try {
-      extractEntry(src, setEntry, jsonSink);
-    } finally {
-      jsonSink.close();
-    }
-    const imported = JSON.parse(tmpJson.textSync()) as PadSet;
-    tmpJson.delete();
-    if (imported.schemaVersion !== 1 || !Array.isArray(imported.pads)) throw new Error('unsupported file version');
-
+    const { set: imported, index } = readSetFile(src);
     const dir = samplesDir();
     ensureDir(dir);
     for (const e of index) {
@@ -260,9 +283,7 @@ export function importSet(uri: string): PadSet {
       tmp.moveSync(new File(dir, id));
     }
 
-    const names = new Set(listSets().map((x) => x.name));
-    const name = names.has(imported.name) ? `${imported.name} (IMPORTED)` : imported.name;
-    const set: PadSet = { ...imported, id: newSetId(), name };
+    const set: PadSet = { ...imported, id: newSetId(), name: freeName(imported.name) };
     saveSet(set);
     return loadSet(set.id)!;
   } finally {

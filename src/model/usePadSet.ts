@@ -11,8 +11,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AudioBuffer } from 'react-native-audio-api';
 import { PadEngine } from '../audio/engine';
 import { appliedGainDb, normalization } from '../audio/gain';
+import { setMono as setOutputMono } from '../audio/output';
 import { analyzeSample, decodeSample } from '../audio/sample';
 import { defaultRetrigger, emptyPad, PAD_COUNT, PadConfig } from './pads';
+import { SET_MIME } from './setFile';
 import {
   AppState,
   collectGarbage,
@@ -23,6 +25,7 @@ import {
   listSets,
   loadAppState,
   loadSet,
+  newAppState,
   newSet,
   newSetId,
   PadSet,
@@ -60,7 +63,7 @@ const busyStatuses = (slots: number[]) =>
   Object.fromEntries(slots.map((slot) => [slot, { kind: 'busy', message: 'LOADING…' } as PadStatus]));
 
 function readInitial() {
-  const app = loadAppState() ?? { lastSetId: DEFAULT_SET_ID, haptics: true };
+  const app = loadAppState() ?? newAppState(DEFAULT_SET_ID);
   let set = loadSet(app.lastSetId);
   if (!set) {
     // Primo avvio, o ultimo set eliminato a mano: si riparte dal primo set esistente o da uno nuovo.
@@ -163,6 +166,7 @@ export function usePadSet({ samplesMayArrive = false } = {}) {
   // Avvio: pulizia delle copie inutilizzate, poi motore e decodifica.
   useEffect(() => {
     collectGarbage();
+    setOutputMono(initial.app.mono);
     initial.set.pads.forEach(syncEngine);
     decodeAll(initial.set);
   }, [initial, decodeAll]);
@@ -280,6 +284,15 @@ export function usePadSet({ samplesMayArrive = false } = {}) {
     });
   }, []);
 
+  const setMono = useCallback((mono: boolean) => {
+    setOutputMono(mono);
+    setApp((a) => {
+      const next = { ...a, mono };
+      saveAppState(next);
+      return next;
+    });
+  }, []);
+
   const sets = useCallback(() => {
     flushSave();
     return listSets();
@@ -329,7 +342,7 @@ export function usePadSet({ samplesMayArrive = false } = {}) {
   const exportActive = useCallback(async () => {
     flushSave();
     const uri = exportSet(setRef.current);
-    await Sharing.shareAsync(uri, { mimeType: 'application/zip', dialogTitle: `Export ${setRef.current.name}` });
+    await Sharing.shareAsync(uri, { mimeType: SET_MIME, dialogTitle: `Export ${setRef.current.name}` });
   }, [flushSave]);
 
   const importFile = useCallback(
@@ -409,6 +422,8 @@ export function usePadSet({ samplesMayArrive = false } = {}) {
     startup,
     haptics: app.haptics,
     setHaptics,
+    mono: app.mono,
+    setMono,
     update,
     load,
     clear,

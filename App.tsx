@@ -8,10 +8,12 @@ import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BackHandler, StyleSheet, View } from 'react-native';
 import { ChecklistSheet } from './src/edit/ChecklistSheet';
+import { ImportSheet } from './src/edit/ImportSheet';
 import { PadSheet } from './src/edit/PadSheet';
 import { SetSheet } from './src/edit/SetSheet';
 import { tap } from './src/haptics';
 import { decodedMB } from './src/model/pads';
+import { useIncomingSet } from './src/model/useIncomingSet';
 import { engine, usePadSet } from './src/model/usePadSet';
 import { PadGrid } from './src/play/PadGrid';
 import { OutputSheet } from './src/play/OutputSheet';
@@ -95,6 +97,15 @@ export default function App() {
     const t = setTimeout(() => setNotice(null), NOTICE_MS);
     return () => clearTimeout(t);
   }, [notice]);
+
+  // Set aperto da un'altra app: dopo l'importazione le finestre aperte riguardano il set di prima, si chiudono.
+  const onImported = useCallback(() => {
+    setSelected(null);
+    setSetsOpen(false);
+    requestSync();
+  }, [requestSync]);
+  const { incoming, confirm: confirmImport, dismiss: dismissImport } = useIncomingSet(pads.importFile, onImported);
+
   const [activeCount, setActiveCount] = useState(0);
   const { output, changed: outputChanged } = useAudioOutput();
 
@@ -136,6 +147,7 @@ export default function App() {
         haptics={haptics}
         output={output}
         outputChanged={outputChanged}
+        mono={pads.mono}
         onToggleHaptics={() => setHaptics(!haptics)}
         onEdit={() => setEditing(true)}
         onOpenSets={() => setSetsOpen(true)}
@@ -179,8 +191,15 @@ export default function App() {
         refreshKey={setsVersion}
       />
       <ChecklistSheet visible={checklistOpen} onClose={() => setChecklistOpen(false)} />
-      <OutputSheet visible={outputOpen} output={output} onClose={() => setOutputOpen(false)} />
+      <OutputSheet
+        visible={outputOpen}
+        output={output}
+        mono={pads.mono}
+        onMono={pads.setMono}
+        onClose={() => setOutputOpen(false)}
+      />
       <SyncSheet visible={syncOpen} sync={sync} onClose={() => setSyncOpen(false)} />
+      <ImportSheet incoming={incoming} onConfirm={confirmImport} onDismiss={dismissImport} />
     </View>
   );
 }
