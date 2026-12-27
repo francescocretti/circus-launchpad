@@ -1,0 +1,33 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application>
+    <!-- "Apri con Circus Launchpad" (spec §10.3, D-38). Activity di passaggio, senza interfaccia: vedi OpenFileActivity. -->
+    <activity
+      android:name=".OpenFileActivity"
+      android:exported="true"
+      android:excludeFromRecents="true"
+      android:taskAffinity=""
+      android:theme="@android:style/Theme.NoDisplay">
+      <!-- Per tipo: quello dichiarato dall'export e il binario generico, con cui arrivano i file che Android non
+           riconosce (Gmail, Drive e altri nascondono il nome del file). ZIP è escluso apposta: l'app comparirebbe per
+           ogni archivio. -->
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:scheme="content" />
+        <data android:mimeType="application/vnd.circus-launchpad" />
+        <data android:mimeType="application/octet-stream" />
+      </intent-filter>
+      <!-- Per nome, con qualunque tipo, quando l'URI lo contiene. ".circus.zip" è il nome che Android dà ai file
+           esportati fino alla 1.1.4 (dichiarati ZIP) quando li salva. -->
+      <intent-filter>
+        <action android:name="android.intent.action.VIEW" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:scheme="content" />
+        <data android:host="*" />
+        <data android:mimeType="*/*" />
+        <data android:pathSuffix=".circus" />
+        <data android:pathSuffix=".circus.zip" />
+      </intent-filter>
+    </activity>
+  </application>
+</manifest>

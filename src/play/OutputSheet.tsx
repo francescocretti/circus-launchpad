@@ -1,4 +1,4 @@
-// Spiegazione delle uscite audio (spec §11): si apre toccando l'indicatore nella barra, in PLAY e in EDIT.
+// Uscite audio e scelta stereo/mono (spec §11): si apre toccando l'indicatore nella barra, in PLAY e in EDIT.
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { AudioOutput, OutputKind } from '../../modules/audio-output/src';
 import { colors, fonts } from '../theme';
@@ -12,7 +12,17 @@ const ROWS: { kind: OutputKind; name: string; what: string; latency: string; ver
   { kind: 'bluetooth', name: 'BLUETOOTH', what: 'headphones, speakers', latency: '150–300 ms delay', verdict: '✗ never live' },
 ];
 
-export function OutputSheet({ visible, output, onClose }: { visible: boolean; output: AudioOutput; onClose: () => void }) {
+const CHANNELS: [mono: boolean, label: string][] = [[false, 'STEREO'], [true, 'MONO']];
+
+interface Props {
+  visible: boolean;
+  output: AudioOutput;
+  mono: boolean;
+  onMono: (mono: boolean) => void;
+  onClose: () => void;
+}
+
+export function OutputSheet({ visible, output, mono, onMono, onClose }: Props) {
   const listed = ROWS.some((r) => r.kind === output.kind);
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose} supportedOrientations={['landscape']}>
@@ -28,6 +38,29 @@ export function OutputSheet({ visible, output, onClose }: { visible: boolean; ou
             </Pressable>
           </View>
           <ScrollView contentContainerStyle={{ gap: 6 }}>
+            <View style={styles.channels}>
+              <View style={styles.segment}>
+                {CHANNELS.map(([value, label]) => {
+                  const on = value === mono;
+                  return (
+                    <Pressable
+                      key={label}
+                      onPress={() => onMono(value)}
+                      style={[styles.segBtn, on && styles.segOn]}
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: on }}
+                    >
+                      <Text style={[styles.btnText, { color: on ? colors.ink : colors.textMuted }]}>{label}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+              <Text style={[styles.detail, { flex: 1 }]}>
+                {mono
+                  ? 'Left and right are mixed together and sent to both channels.'
+                  : 'Only one DI or one channel? Use MONO, or you lose half of the sound.'}
+              </Text>
+            </View>
             {!listed && (
               <Text style={styles.detail}>
                 Now: {OUTPUT_LABEL[output.kind]}
@@ -79,6 +112,10 @@ const styles = StyleSheet.create({
   },
   header: { flexDirection: 'row', alignItems: 'center' },
   title: { fontFamily: fonts.label, fontSize: 22, letterSpacing: 2, color: colors.text },
+  channels: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 6 },
+  segment: { flexDirection: 'row', borderWidth: 1, borderColor: colors.line, borderRadius: 4, overflow: 'hidden' },
+  segBtn: { width: 86, height: 36, alignItems: 'center', justifyContent: 'center' },
+  segOn: { backgroundColor: colors.text },
   row: { borderWidth: 1, borderColor: 'transparent', borderRadius: 4, paddingHorizontal: 10, paddingVertical: 7, gap: 3 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   dot: { width: 7, height: 7, borderRadius: 4 },

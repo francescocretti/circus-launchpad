@@ -1,6 +1,6 @@
 # Circus Launchpad — Specifiche di prodotto
 
-> **Stato:** v0.3 — specifiche approvate il 2026-10-27; **M0 superato** (§15.1), **M1 completato** (§15.2), **M2 completato** (§15.3), **M3 completato** (§15.4), **M4 completato** (§15.5), **M5 completato** (§15.6): **v1.0.0 rilasciata** il 2026-10-28. **M6 completato** (§15.7): **v1.1.0** con la sync su Google Drive. **v1.1.1**: un buffer decodificato per sample, condiviso tra i pad (§8). **v1.1.2**: versione dell'app in fondo alla CHECKLIST. **v1.1.3**: le finestre scorrono anche con il trascinamento lento. **v1.1.4**: barra che non manda fuori schermo `DONE` e `STOP`, Bluetooth in blu, uscita aggiornata allo spegnimento del Bluetooth, finestra `AUDIO OUTPUT` (§11, D-37).
+> **Stato:** v0.3 — specifiche approvate il 2026-10-27; **M0 superato** (§15.1), **M1 completato** (§15.2), **M2 completato** (§15.3), **M3 completato** (§15.4), **M4 completato** (§15.5), **M5 completato** (§15.6): **v1.0.0 rilasciata** il 2026-10-28. **M6 completato** (§15.7): **v1.1.0** con la sync su Google Drive. **v1.1.1**: un buffer decodificato per sample, condiviso tra i pad (§8). **v1.1.2**: versione dell'app in fondo alla CHECKLIST. **v1.1.3**: le finestre scorrono anche con il trascinamento lento. **v1.1.4**: barra che non manda fuori schermo `DONE` e `STOP`, Bluetooth in blu, uscita aggiornata allo spegnimento del Bluetooth, finestra `AUDIO OUTPUT` (§11, D-37). **v1.2.0** (in prova, non ancora rilasciata): apertura dei `.circus` da altre app (§10.3, D-38), uscita mono (§11, D-39).
 > **Fonte di verità.** Questo documento raccoglie tutte le decisioni prese in fase di definizione. Chi
 > riprende il lavoro (persona o agente) parte da qui: se il codice e questo documento divergono, si chiede
 > all'utente quale dei due aggiornare — non si "corregge" in silenzio né l'uno né l'altro.
@@ -306,7 +306,8 @@ il bilanciamento artistico con la band resta al cursore di correzione e al mixer
 - **Esporta/Importa** (D-22): un set diventa **un unico file** `.circus` (archivio ZIP) che contiene
   `set.json` (impostazioni, versione dello schema) e `samples/` (i file audio originali). Si condivide con il
   menu di condivisione di Android (Drive, Telegram, e-mail…). L'importazione crea un nuovo set, senza
-  sovrascrivere quelli esistenti. Scopo: telefono di riserva, passaggio tra compagni di band, backup.
+  sovrascrivere quelli esistenti. Scopo: telefono di riserva, passaggio tra compagni di band, backup. Un `.circus`
+  si importa dalla finestra SET oppure aprendolo da un'altra app (§10.3).
 - Lo schema dati è versionato (`schemaVersion`) per poter migrare in futuro.
 
 ### 10.1 Modello dati (bozza)
@@ -396,6 +397,26 @@ Design concordato con l'utente il 2026-10-28, non ancora implementato.
   `io.github.francescocretti.circuslaunchpad` con lo SHA-1 del keystore di release (si legge dall'APK con
   `apksigner verify --print-certs`, senza password) e un secondo client per la build di debug.
 
+### 10.3 Aprire un `.circus` da un'altra app (D-38)
+
+- Toccando un `.circus` in WhatsApp, Telegram, Drive, Gmail o File, Android propone **Circus Launchpad**. L'app si apre e
+  mostra la finestra `IMPORT SET`: nome del set, numero di pad, memoria, avviso se il nome è già usato (con il nome che
+  avrà), `CANCEL` / `IMPORT`. **Niente si importa senza conferma.**
+- La finestra compare in PLAY e in EDIT, sopra alle altre. L'audio continua finché non si tocca `IMPORT`; da lì il set
+  importato diventa attivo, come da `IMPORT FROM FILE…`, e parte una sync (§10.2). Toccare fuori non la chiude.
+- File non valido → `CAN'T IMPORT` con il nome del file e il motivo (non è un set, file incompleto, versione più nuova
+  dell'app).
+- **Limite di Android**: un'app non può registrare un'estensione, solo tipi MIME. L'export dichiara un tipo proprio,
+  `application/vnd.circus-launchpad` (fino alla 1.1.4 dichiarava ZIP, e salvando il file Android poteva rinominarlo
+  `.circus.zip`). L'app si propone per il tipo proprio, per i nomi che finiscono in `.circus` o `.circus.zip` quando l'URI li
+  contiene, e per `application/octet-stream`, cioè il tipo dei file che Android non riconosce: quindi compare anche per
+  altri file sconosciuti. Non per gli ZIP. AnkiDroid e KeePassDX fanno allo stesso modo.
+- **Come funziona**: modulo nativo locale `modules/open-file`. I filtri stanno nel suo manifest, su un'activity di
+  passaggio senza interfaccia (`OpenFileActivity`) che consegna il file all'app e si chiude: l'intent non resta nel
+  task, quindi riaprendo l'app dai Recenti la domanda non ricompare. Il file si copia subito nella cache (il permesso di
+  lettura è temporaneo) e la copia si cancella dopo `IMPORT`, `CANCEL` o al riavvio.
+- Fuori scope: ricevere un file con "Condividi" (`ACTION_SEND`); sostituire un set esistente.
+
 ## 11. Uscita audio
 
 Ancora da decidere con il tecnico audio (§16). Raccomandazione: **uscita cablata**, cioè adattatore USB-C →
@@ -412,6 +433,12 @@ L'app:
   (USB-C, cavo, altoparlante, Bluetooth) con latenza e uso consigliato, l'uscita attuale evidenziata con il nome del
   dispositivo, e la nota che l'uscita la sceglie Android e non l'app (D-37). Nessun segnale grafico che si possa
   toccare: lo dicono README e CHECKLIST;
+- **stereo o mono** (D-39): in alto nella finestra `AUDIO OUTPUT` si sceglie `STEREO` o `MONO`, in PLAY e in EDIT. In mono
+  (L+R)/2 va uguale su tutti e due i canali: serve quando c'è **una sola DI**, che altrimenti prende solo il canale
+  sinistro. Si può cambiare mentre un pad suona (il volume scende e risale in meno di un decimo di secondo, niente click). In barra resta il badge `MONO`
+  accanto all'uscita. È un'impostazione **del telefono**, in `state.json`: non sta nel set, non si esporta e non si
+  sincronizza. Solo mixdown: la normalizzazione (§9) resta quella misurata sul file, quindi un sample stereo molto largo
+  in mono scende di circa 3 dB rispetto a uno con i canali uguali; i livelli li bilancia il fonico;
 - fonte dati: **modulo nativo locale** (Expo module in Kotlin, `modules/`) con `AudioManager.getDevices` +
   `AudioDeviceCallback`; su API 33+ `getAudioDevicesForAttributes(USAGE_MEDIA)` per l'uscita effettiva, sotto
   API 33 euristica di priorità (USB > cablata > Bluetooth > altoparlante). `react-native-audio-api` **non basta**:
@@ -497,7 +524,10 @@ Sfondo a riposo = `mix(padRestBase, colore, 20%)`. In riproduzione = colore pien
   §8), più un `GainNode` di pad (normalizzazione
   + correzione) collegato alla destinazione.
 - Per ogni lancio: un nuovo `AudioBufferSourceNode` (i source node sono usa-e-getta) → un `GainNode` di voce
-  (inviluppo di fade) → GainNode di pad → destinazione. `loop = true` per i loop.
+  (inviluppo di fade) → GainNode di pad → master (`src/audio/output.ts`) → destinazione. `loop = true` per i loop.
+- In mono tra master e destinazione c'è un `GainNode` con `channelCount: 1` e `channelCountMode: 'explicit'`: il mixdown lo
+  fa la libreria. Il master va collegato a **un nodo alla volta**: nella 0.13.6 un `GainNode` lavora sul buffer del suo
+  ingresso, e una seconda uscita in parallelo riceverebbe silenzio.
 - Fade con `gain.setValueAtTime` + `linearRampToValueAtTime` sul clock audio (`currentTime`), non con timer JS.
   Stop = rampa a 0, poi `source.stop(t + fade)`.
 - Reverse: `createBuffer` + `getChannelData(...).reverse()` per ogni canale, una volta, al caricamento.
@@ -511,7 +541,7 @@ Sfondo a riposo = `mix(padRestBase, colore, 20%)`. In riproduzione = colore pien
 ### 14.3 Persistenza
 
 - `documentDirectory/samples/<sha256>.<ext>`: copie dei file audio.
-- `documentDirectory/sets/<setId>.json`: un file per set. `documentDirectory/state.json`: ultimo set attivo.
+- `documentDirectory/sets/<setId>.json`: un file per set. `documentDirectory/state.json`: ultimo set attivo, vibrazione, mono.
 - Scrittura atomica (scrivi su temporaneo + rinomina) per non corrompere i set in caso di chiusura brusca.
 
 ### 14.4 Input touch (rischio, da verificare in M0)
@@ -696,6 +726,24 @@ contatto e il suono. Su 10 prove si riportano media e massimo.
    - README con la sezione "Sync with Google Drive" (`docs/screenshots/sync.png`), le istruzioni Google per chi
      compila dal sorgente ed `edit.png` rifatto con il pulsante `SYNC`. Release **`v1.1.0`** (versionCode 2).
 
+### 15.8 Stato 1.2.0 (in prova dal 2026-12-27)
+
+- **Apertura dei `.circus`** (§10.3): modulo `modules/open-file`, lettura e controllo del file in `src/model/setFile.ts` (con test),
+  `src/model/useIncomingSet.ts`, finestra `src/edit/ImportSheet.tsx`. Importando più volte lo stesso file i nomi restano unici
+  (`(IMPORTED)`, `(IMPORTED 2)`…).
+- **Mono** (§11): `src/audio/output.ts`, scelta in `src/play/OutputSheet.tsx`, badge in barra.
+- **Barra**: con il badge `MONO`, sotto i ~900 dp in EDIT `DONE` e `STOP` tornavano fuori schermo (con un nome lungo succedeva
+  anche senza). Ora nome del set, messaggi e uscita stanno in un gruppo elastico e i pulsanti hanno sempre il loro posto.
+- **Fade out dei pad** (`stop()` in `src/audio/voice.ts`): in `react-native-audio-api` 0.13.6 `linearRampToValueAtTime` parte dalla
+  fine dell'evento precedente, non da adesso. A volume pieno l'ultimo evento è la fine del fade in, quindi il volume cadeva
+  subito e poi sfumava: con un fade di 1 s, all'8% dopo 10 s di suono. Ora prima della rampa si fissa il volume attuale.
+  Misurato su emulatore: discesa lineare per tutta la durata impostata, anche fermando a metà del fade in; `■ STOP` scende in
+  20 ms, anche mentre un altro pad è in dissolvenza.
+- Verificato su emulatore (API 34, 807, 833 e 915 dp): apertura dall'app File ad app chiusa e già aperta, annulla, file non
+  valido, riapertura dai Recenti dopo la chiusura del processo; mono misurato sull'audio registrato (440 Hz a sinistra e
+  1000 Hz a destra → tutti e due su entrambi i canali, a metà livello), cambio durante la riproduzione.
+- **Da provare sul Pixel 7a**: apertura da WhatsApp, Telegram, Drive e Gmail; mono con una DI vera.
+
 ## 16. Punti aperti
 
 | # | Questione | Default attuale |
@@ -711,6 +759,8 @@ contatto e il suono. Su 10 prove si riportano media e massimo.
 | P-9 | ~~Sync su Drive non ancora provata su due telefoni~~: provata il 2026-10-29 su Pixel 7a + Galaxy A16, tutti i casi riusciti (§15.7). | — |
 | P-10 | **Copia del buffer a ogni tocco.** `react-native-audio-api` 0.13.6 copia l'intero buffer quando gli si assegna una voce (`source.buffer = …`, `AudioBufferSourceNodeHostObject.cpp:178`, ramo senza `pitchCorrection`), sul thread JS e prima che il pad parta. Misurato sul Pixel 7a (2026-10-29, 6 tocchi per pad): 24 s stereo (9,5 MB) → 12–18 ms; 4:53 stereo (113 MB) → 82–93 ms; il primo tocco dopo l'avvio fino a 32 e 112 ms. Supera NF-1 (≤ 30 ms) già con sample di 20–30 s; un secondo pad toccato insieme aspetta la copia del primo; il micro-fade d'avvio di 5 ms risulta già passato (`now` è preso prima della copia), quindi possibili click; la RAM di un pad che suona raddoppia. Con one shot di pochi secondi l'effetto è di pochi ms. | Lasciato così per ora (scelta dell'utente). Patch futura consigliata: `patch-package` su quella riga (`copiedBuffer = buffer;` invece della copia), sicura perché l'app non modifica mai un buffer dopo averlo creato; da ricontrollare a ogni aggiornamento della libreria. Alternativa scartata: preparare la voce in anticipo (RAM doppia fissa e thread JS comunque bloccato dopo ogni tocco). |
 | P-11 | **Scritture quasi simultanee su Drive.** Una sync prima legge l'elenco dei set su Drive, poi carica; l'upload (`writeSet`, `src/sync/drive.ts`) non controlla che il file sia ancora quello letto. Se due telefoni hanno modificato lo stesso set e leggono Drive quasi nello stesso istante (uscita da EDIT a pochi secondi di distanza), tutti e due vedono "cambiato solo qui" e caricano: vince l'ultimo che scrive e la modifica dell'altro si perde **senza `(CONFLICT)`**. Unico modo in cui la sync può perdere una modifica; molto raro per l'uso previsto. | Lasciato così per ora. Correzione proposta: subito prima di caricare un set si rilegge il suo hash su Drive; se non è più quello della base, si tratta come conflitto. Riduce la finestra da qualche secondo a pochi ms (Drive non offre un blocco vero). |
+| P-12 | ~~Il fade out dei pad partiva con un salto~~: corretto nella 1.2.0 (§15.8). | — |
+| P-13 | **`■ STOP` con soli pad in dissolvenza.** Il pulsante è attivo solo se almeno un pad suona e non è già in dissolvenza (`activeCount`): se resta solo un fade out di 7 s non si può tagliare, e toccare il pad lo fa ripartire. Prima della 1.2.0 si notava poco, perché il volume cadeva subito. | Lasciato così, da decidere con l'utente. |
 
 ## 17. Fuori scope (v1)
 
@@ -759,4 +809,6 @@ oltre i 12 pad · colori dei pad personalizzabili · comando reverse dal vivo.
 | D-35 | Lo stream audio parte all'apertura dell'app e resta sempre attivo, anche senza pad in riproduzione. La libreria si riprende da sola da una disconnessione (cambio di uscita, app congelata in background, stream esclusivo preso da un'altra app) solo se lo stream sta girando: uno stream aperto ma mai avviato restava muto per sempre (bug trovato il 2026-10-28 dopo il selettore di file). In più un watchdog ricrea il contesto se il clock audio resta fermo per 2 s; le voci in corso si perdono, i buffer restano. |
 | D-36 | Sync dei set su Google Drive (§10.2): backup e stessi set su più telefoni con un solo account; cartella visibile `Circus Launchpad Backup`, scope `drive.file`, file riconosciuti dall'ID e non dal nome. Si sincronizza all'apertura, all'uscita da EDIT e con `SYNC NOW`, mai in PLAY; solo Wi-Fi di default. Conflitto → si tengono entrambe le versioni (`… (CONFLICT)`); cancellazioni propagate con il cestino di Drive; prima sync per unione; il set attivo cambiato altrove si aggiorna solo fuori da PLAY. Pulsante `⟳ SYNC` in EDIT con le frecce che girano durante la sync, finestra SYNC separata dalla finestra SET. |
 | D-37 | Toccando l'indicatore dell'uscita si apre `AUDIO OUTPUT` (§11), anche in PLAY: l'uscita si controlla al soundcheck, la scritta è lontana dai pad e la finestra non ferma l'audio. Tabella di tutte le uscite invece della sola attuale: le alternative si leggono dal confronto. Indicatore senza bordo né `ⓘ` (la barra è già stretta): lo spiegano README e CHECKLIST. Bluetooth in blu del marchio (`#0082FC`) e non in rosso: è un avviso, il rosso è per stop ed errori. |
+| D-38 | Un `.circus` si apre con l'app da qualunque altra app, sempre con conferma (§10.3). Tipo MIME proprio nell'export, più estensione e binario generico nei filtri: Android non permette di registrare un'estensione, quindi l'app compare anche per altri file sconosciuti (accettato dall'utente). ZIP escluso, altrimenti comparirebbe per ogni archivio. Scartato il link al posto del file: servirebbero un posto online e la rete. |
+| D-39 | Uscita `MONO` (§11) per quando c'è una sola DI: solo mixdown (L+R)/2 su entrambi i canali, senza ricalcolare la normalizzazione, perché sul palco i livelli li bilancia il fonico. Impostazione del telefono e non del set: dipende dal palco. Scartato il mixdown dei buffer al caricamento: dimezzerebbe la RAM, ma cambiare richiederebbe di ricaricare tutti i pad. |
 | D-26 | Input con un'unica superficie touch e hit-test (niente Pressable per i pad, niente gesture-handler). |

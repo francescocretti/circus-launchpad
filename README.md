@@ -93,8 +93,13 @@ bar (`SET … ▾`) to manage them.
 - `+ NEW SET` creates an empty set.
 - **`EXPORT`** saves the set and all its samples into a single `.circus` file and opens the Android share sheet: send
   it to Drive, a chat or another phone.
-- **`IMPORT FROM FILE…`** loads a `.circus` file as a new set. It never overwrites an existing set: if the name is
-  already taken, the imported set is called `… (IMPORTED)`.
+- **Opening a `.circus` file**: tap it in WhatsApp, Telegram, Drive, Gmail or Files and choose Circus Launchpad. The app
+  shows what is in the set and asks before importing it. Android may offer Circus Launchpad for other files it doesn't
+  recognize too: if the file is not a set, the app says so and nothing changes.
+- **`IMPORT FROM FILE…`** picks a `.circus` file from inside the app. Use it when another app doesn't offer Circus
+  Launchpad for the file.
+- An imported set is always a new set and becomes the active one. It never overwrites an existing set: if the name is
+  already taken, it is called `… (IMPORTED)`.
 
 Samples shared by several pads or sets are stored only once.
 
@@ -142,12 +147,16 @@ The top bar always shows where the sound is going:
 When the output changes, for example when you plug in the cable, the indicator flashes `OUTPUT → …` for a few seconds.
 Tap the indicator to see what each output means and which ones to use on stage.
 
+**Only one DI box or one mixer channel?** Tap the indicator and choose `MONO`: left and right are mixed together and
+sent to both channels, so you don't lose half of the sound. The bar shows `MONO` while it is on. The setting belongs to
+the phone, not to the set.
+
 ## Stage checklist
 
 ![The stage checklist](docs/screenshots/checklist.png)
 
 You'll also find it in the app, in EDIT → `CHECKLIST`. The bottom of that window shows the app version, for
-example `Circus Launchpad v1.1.4 (6)`.
+example `Circus Launchpad v1.2.0 (7)`.
 
 1. **Airplane mode and Do Not Disturb**: no calls, notifications or system vibrations during the show.
 2. **Battery**: fully charged, or plugged in. A USB-C adapter with pass-through charging keeps the audio output free.
